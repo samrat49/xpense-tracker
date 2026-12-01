@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xpense Prototype</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+.wrap{max-width:900px;margin:0 auto;padding:48px 16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px;margin:28px 0}
+.card{display:block;background:#fff;border:1px solid #E5E7EB;border-radius:16px;padding:20px;text-decoration:none;color:#111827}
+.card:hover{border-color:#2563EB;background:#F8FAFF}
+.card b{display:block;font-size:16px;margin:10px 0 2px}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+ol.demo li{margin:6px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand" style="padding:0 0 8px"><i>X</i>Xpense</div>
+  <h1 class="h1">Expense management prototype</h1>
+  <div class="sub">Open the apps in the same browser. They share one configuration and one set of claims, so a change in Super Admin shows up everywhere.</div>
+  <div class="grid">
+    <a class="card" href="mobile.html"><span class="chip chip-gray">Mobile</span><b>Employee app</b><span class="sub">Dynamic forms, submit, track, fix revisions</span></a>
+    <a class="card" href="manager.html"><span class="chip chip-pending">Web</span><b>Manager</b><span class="sub">Approve, partially approve, reject, request revision</span></a>
+    <a class="card" href="finance.html"><span class="chip chip-finance">Web</span><b>Finance</b><span class="sub">Documents, GL &amp; cost center, post to Tigg</span></a>
+    <a class="card" href="superadmin.html"><span class="chip chip-approved">Web</span><b>Super admin</b><span class="sub">Entity-wise users, categories, budgets, workflows, reports</span></a>
+    <a class="card" href="payments.html"><span class="chip chip-gray">Web</span><b>Weekly payments</b><span class="sub">Weekly dues, part payments, outstanding balance</span></a>
+  </div>
+  <div class="panel" style="padding:20px">
+    <div style="font-weight:600;margin-bottom:10px">Flow</div>
+    <div class="flow"><span class="chip chip-gray">Employee submits</span>→<span class="chip chip-pending">Approver(s) by workflow</span>→<span class="chip chip-finance">Finance verification</span>→<span class="chip chip-approved">Posted to Tigg</span></div>
+    <div class="sub" style="margin-top:12px">Available claim forms are Team Bonding, Outstation Advance Settlement, and Expense Claim. Each category can be assigned to one or more entities. Team Bonding tags such as Local outing or Outstation trip can have a different budget for each entity, with attendee-level reporting.</div>
+  </div>
+  <div class="panel" style="padding:20px">
+    <div style="font-weight:600;margin-bottom:6px">Try this demo</div>
+    <ol class="demo sub">
+      <li><b>Mobile</b> as Samrat → New expense → Team Bonding. Enter 15 participants and Rs. 30,000. Budget per person, “Exceeds budget” and the extra justification + documents fields appear, and the route adds the Senior Manager.</li>
+      <li><b>Manager</b> as Ram Karki → approve it. Then as Deepak Shrestha (Senior Manager) → approve.</li>
+      <li><b>Finance</b> as Sita Sharma → tick the checklist, confirm GL 6201 + cost center → Verify &amp; post to Tigg.</li>
+      <li><b>Super admin</b> → Categories → Team Bonding → set budgets per entity and tag, then save. Use Participants &amp; budgets to see attendees and per-person spend.</li>
+      <li><b>Super admin</b> → Form builder → change the Team Bonding form or add a field, save, then start a new claim on mobile to see it.</li>
+    </ol>
+  </div>
+</div>
+</body>
+</html>

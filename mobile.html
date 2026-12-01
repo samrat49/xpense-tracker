@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xpense Mobile</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+body{background:#E5E7EB}
+.stage{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.phone{width:390px;height:844px;max-height:calc(100vh - 40px);background:#F3F4F6;border-radius:40px;border:10px solid #111827;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.25);position:relative}
+@media (max-width:480px){.stage{padding:0}.phone{width:100%;height:100vh;max-height:none;border:0;border-radius:0}}
+.scroll{flex:1;overflow-y:auto;min-height:0}
+.pad{padding:0 20px 20px}
+.bar{display:flex;align-items:center;gap:8px;padding:12px;background:#fff;border-bottom:1px solid #E5E7EB;flex:none}
+.icon-btn{width:44px;height:44px;border-radius:12px;border:0;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#111827}
+.card{background:#fff;border:1px solid #E5E7EB;border-radius:16px}
+.item{display:flex;gap:12px;align-items:center;width:100%;padding:12px 14px;background:#fff;border:1px solid #E5E7EB;border-radius:16px;text-align:left;cursor:pointer;color:inherit;margin-bottom:10px}
+.item:hover{background:#F8FAFF}
+.hero{background:#0B1633;color:#fff;border-radius:22px;padding:20px;margin:18px 0 16px}
+.hero .g{display:grid;grid-template-columns:1fr 1fr;gap:12px;border-top:1px solid #243459;padding-top:14px}
+.hero small{display:block;font-size:12px;color:#CBD5E1}
+.btn{min-height:50px;border-radius:14px}
+.btn-sm{min-height:36px;border-radius:10px}
+.pick{min-height:38px;padding:0 14px;border-radius:999px;border:1px solid #D1D5DB;background:#fff;color:#374151;font-weight:500;cursor:pointer;white-space:nowrap}
+.pick-on{background:#2563EB;color:#fff;border-color:#2563EB}
+.route{background:#F5F3FF;border:1px solid #DDD6FE;border-radius:14px;padding:12px 14px;margin:4px 0 16px}
+.route ol{margin:6px 0 0;padding-left:18px}
+.route li{margin:3px 0}
+.foot{flex:none;padding:12px 20px 16px;background:#fff;border-top:1px solid #E5E7EB}
+.ellip{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tagpick{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.bcard{display:flex;align-items:center;gap:12px;background:linear-gradient(135deg,#EEF2FF,#F5F3FF);border:1px solid #DDD6FE;border-radius:14px;padding:12px 14px}
+.bcard small{display:block;font-size:12px;color:#5B21B6;font-weight:500}
+.bcard b{font-size:20px;color:#1E1B4B}.bcard span{font-size:12px;color:#4B5563}
+.hero{background:linear-gradient(135deg,#0B1633,#1E3A8A)}
+</style>
+</head>
+<body>
+<div class="stage"><div class="phone" id="phone"></div></div>
+
+<script src="shared.js"></script>
+<script>
+let screen = 'home', currentId = null, filter = 'all', draft = null, batchDraft = null, formApi = null;
+const BACK = (to) => '<button class="icon-btn" aria-label="Back" onclick="go(\'' + to + '\')"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>';
+const me = () => CF.user(CF.session('mobile'));
+const esc = CF.esc;
+const todayLocal = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); };
+const draftKey = () => 'xp_employee_draft_' + (me() || {}).id;
+function persistDraft() {
+  if (!me() || !batchDraft || !batchDraft.entries.length) return;
+  batchDraft.activeIndex = Math.max(0, batchDraft.entries.indexOf(draft));
+  localStorage.setItem(draftKey(), JSON.stringify(batchDraft));
+}
+function restoreDraft() {
+  if (!me()) return false;
+  const raw = localStorage.getItem(draftKey());
+  if (!raw) return false;
+  try {
+    batchDraft = JSON.parse(raw);
+    if (batchDraft.employeeId !== me().id || !batchDraft.entries || !batchDraft.entries.length) {
+      localStorage.removeItem(draftKey()); batchDraft = null; return false;
+    }
+    draft = batchDraft.entries[batchDraft.activeIndex || 0];
+    screen = 'form';
+    return true;
+  } catch (e) {
+    localStorage.removeItem(draftKey());
+    batchDraft = null;
+    return false;
+  }
+}
+
+function go(s, id) {
+  screen = s; if (id !== undefined) currentId = id;
+  paint();
+  const sc = document.querySelector('#phone .scroll'); if (sc) sc.scrollTop = 0;
+}
+
+function paint() {
+  const el = document.getElementById('phone'), u = me();
+  formApi = null;
+  if (!u) { el.innerHTML = loginView(); return; }
+  if (screen === 'pick') el.innerHTML = pickView();
+  else if (screen === 'form' && draft) { el.innerHTML = formView(); mountDraft(); }
+  else if (screen === 'detail') el.innerHTML = detailView();
+  else { screen = 'home'; el.innerHTML = homeView(u); }
+}
+
+function loginView() {
+  const opts = CF.byRole('employee').map((e) => '<option value="' + e.id + '">' + esc(e.name) + ' — ' + esc(e.title || '') + '</option>').join('');
+  return '<div class="scroll" style="padding:60px 24px;display:flex;flex-direction:column;justify-content:center">' +
+    '<div style="width:60px;height:60px;border-radius:18px;background:#2563EB;color:#fff;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:700;margin-bottom:18px">X</div>' +
+    '<div style="font-size:26px;font-weight:700">Xpense</div><div class="sub" style="margin-bottom:28px">Submit your bills, get reimbursed.</div>' +
+    '<div class="field"><label class="lbl" for="who">Sign in as (prototype)</label><select class="inp" id="who">' + opts + '</select></div>' +
+    '<button class="btn btn-primary btn-block" onclick="CF.session(\'mobile\', document.getElementById(\'who\').value); go(\'home\')">Sign in</button></div>';
+}
+
+function claimItem(c) {
+  const cat = CF.category(c.categoryId) || { name: c.categoryName };
+  return '<button class="item" onclick="go(\'detail\',\'' + c.id + '\')">' + CF.catIcon(cat, 44) +
+    '<span style="flex:1;min-width:0"><span class="ellip" style="font-weight:600">' + esc(c.title) + '</span><span class="ellip" style="font-size:12px;color:#4B5563">' + esc(c.categoryName) + ' · ' + c.id + (c.billCount > 1 ? ' · Bill ' + c.billNumber + '/' + c.billCount : '') + '</span></span>' +
+    '<span style="text-align:right;flex:none"><span class="num" style="display:block;font-weight:600;font-size:13px;margin-bottom:4px">' + CF.money(c.amount) + '</span>' + CF.statusChip(c) + '</span></button>';
+}
+
+function homeView(u) {
+  const mine = CF.db.claims.filter((c) => c.employeeId === u.id);
+  const open = mine.filter((c) => ['in_approval', 'finance', 'revision'].includes(c.status));
+  const posted = mine.filter((c) => CF.isPaid(c));
+  const sum = (a) => a.reduce((s, c) => s + c.approvedAmount, 0);
+  const revs = mine.filter((c) => c.status === 'revision');
+  const groups = { all: () => true, open: (c) => c.status === 'in_approval' || c.status === 'finance', revision: (c) => c.status === 'revision', topay: (c) => c.status === 'posted' && !CF.isPaid(c), posted: (c) => CF.isPaid(c), rejected: (c) => c.status === 'rejected' };
+  const list = mine.filter(groups[filter]);
+  const mgr = CF.user(u.managerId);
+  const saved = !!localStorage.getItem(draftKey());
+  const filters = [['all', 'All'], ['open', 'In review'], ['revision', 'Needs changes'], ['topay', 'Payment pending'], ['posted', 'Paid'], ['rejected', 'Rejected']]
+    .map((f) => '<button class="pick ' + (filter === f[0] ? 'pick-on' : '') + '" aria-pressed="' + (filter === f[0]) + '" onclick="filter=\'' + f[0] + '\';paint()">' + f[1] + '</button>').join('');
+
+  return '<div class="scroll pad">' +
+    '<div style="display:flex;align-items:center;gap:12px;padding-top:22px">' +
+      '<div class="av" style="width:44px;height:44px">' + CF.initials(u.name) + '</div>' +
+      '<div style="flex:1;min-width:0"><div class="sub">Hello,</div><div style="font-weight:600;font-size:18px;line-height:1.2">' + esc(u.name.split(' ')[0]) + '</div><div style="margin-top:4px">' + entChip(u.entityId) + '</div></div>' +
+      '<button class="btn btn-ghost btn-sm" onclick="CF.session(\'mobile\', null); paint()">Sign out</button>' +
+    '</div>' +
+    '<div class="hero"><small>In progress</small><div class="num" style="font-size:30px;font-weight:700;margin:2px 0 16px">' + CF.money(sum(open)) + '</div>' +
+      '<div class="g"><div><small>Open claims</small><b class="num">' + open.length + '</b></div><div><small>Reimbursed</small><b class="num">' + CF.money(sum(posted)) + '</b></div></div></div>' +
+    (revs.length ? '<div class="note note-warn" style="margin-bottom:14px"><b>' + revs.length + ' claim' + (revs.length > 1 ? 's need' : ' needs') + ' changes.</b> ' + esc(revs[0].revisionNote) +
+      '<div style="margin-top:8px"><button class="btn btn-warn btn-sm" onclick="go(\'detail\',\'' + revs[0].id + '\')">Review and fix</button></div></div>' : '') +
+    (saved ? '<button class="btn btn-warn btn-block" style="margin-bottom:8px" onclick="restoreDraft();paint()">Continue saved draft</button>' : '') +
+    '<button class="btn btn-primary btn-block" style="margin-bottom:18px" onclick="startNewSubmission()">＋ New expense / submission</button>' +
+    '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><div style="font-weight:600;font-size:15px;margin-bottom:10px">My claims</div><div class="sub">Manager: ' + esc(mgr ? mgr.name : '—') + '</div></div>' +
+    '<div style="display:flex;gap:8px;overflow-x:auto;margin-bottom:14px;padding-bottom:2px">' + filters + '</div>' +
+    (list.length ? list.map(claimItem).join('') : '<div class="empty">No claims here.</div>') +
+    '</div>';
+}
+
+function entChip(entityId) {
+  const e = CF.entity(entityId);
+  return e ? '<span class="ent-chip" style="--ec:' + esc(e.color || '#2563EB') + '">' + esc(e.name) + '</span>' : '';
+}
+
+function pickView() {
+  const u = me(), cats = CF.categoriesFor(u.entityId);
+  return '<div class="bar">' + BACK('home') + '<div style="font-weight:600;font-size:17px;flex:1">Choose category</div>' + entChip(u.entityId) + '</div>' +
+    '<div class="scroll" style="padding:20px">' +
+    (batchDraft && batchDraft.entries.length ? '<div class="card" style="padding:14px;margin-bottom:14px"><b>' + batchDraft.entries.length + (batchDraft.entries.length === 1 ? ' bill' : ' bills') + ' in this submission</b>' +
+      batchDraft.entries.map((item, i) => { const c = CF.category(item.categoryId); return '<div class="kv"><span>Bill ' + (i + 1) + '</span><span>' + esc(c ? c.name : item.categoryId) + ' <button class="link" onclick="removeDraftBill(' + i + ')">Remove</button></span></div>'; }).join('') +
+      '<button class="btn btn-ghost btn-block btn-sm" style="margin-top:8px" onclick="saveDraftAndExit()">Save submission as draft</button></div>' : '') +
+    '<div class="sub" style="margin-bottom:12px">' + (batchDraft && batchDraft.entries.length ? 'Add another bill, in the same or a different category.' : 'Categories available for your entity. Each form added becomes a separate bill.') + '</div>' +
+    cats.map((c) => '<button class="item" onclick="startDraft(\'' + c.id + '\')">' + CF.catIcon(c, 44) +
+      '<span style="flex:1;min-width:0"><span class="ellip" style="font-weight:600">' + esc(c.name) + '</span><span class="ellip" style="font-size:12px;color:#4B5563">' +
+      esc((c.tags || []).map((t) => t.name).join(' · ') || c.subcategories.map((s) => s.name).join(' · ') || c.fields.length + ' fields') + '</span></span>' +
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6B7280" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>').join('') +
+    (cats.length ? '' : '<div class="empty">No categories are active. Ask your admin.</div>') + '</div>';
+}
+
+function startDraft(catId, claimId) {
+  const cat = CF.category(catId), claim = claimId && CF.getClaim(claimId);
+  if (claim) {
+    batchDraft = null;
+    draft = { categoryId: catId, subcategoryId: claim.subcategoryId, tagId: claim.tagId || '', values: CF.clone(claim.values), editId: claim.id };
+  } else {
+    if (!batchDraft) batchDraft = { employeeId: me().id, entries: [] };
+    draft = { categoryId: catId, subcategoryId: (cat.subcategories[0] || {}).id || '', tagId: ((cat.tags || [])[0] || {}).id || '', values: CF.form.initial(cat.fields), editId: null };
+    batchDraft.entries.push(draft);
+  }
+  if (cat.id === 'c-team') {
+    if (!draft.values.team) draft.values.team = 'Content Management Team';
+    if (!draft.values.applicantName) draft.values.applicantName = me().name;
+    if (!draft.values.eventDate) draft.values.eventDate = todayLocal();
+  } else if (cat.id === 'c-outstation') {
+    if (!draft.values.employeeName) draft.values.employeeName = me().name;
+    if (!draft.values.settlementDate) draft.values.settlementDate = todayLocal();
+  } else if (cat.id === 'c-expense') {
+    if (!draft.values.claimerName) draft.values.claimerName = me().name;
+    if (!draft.values.claimDate) draft.values.claimDate = todayLocal();
+  }
+  draft.values._ctx = CF.budgetCtx(cat, claim ? claim.entityId : me().entityId, draft.tagId);
+  persistDraft();
+  go('form');
+}
+
+function setTag(id) {
+  const cat = CF.category(draft.categoryId), claim = draft.editId && CF.getClaim(draft.editId);
+  draft.tagId = id;
+  draft.values._ctx = CF.budgetCtx(cat, claim ? claim.entityId : me().entityId, id);
+  persistDraft();
+  document.getElementById('tagbox').innerHTML = tagBox(cat);
+  if (formApi) formApi.redraw();
+}
+
+function tagBox(cat) {
+  const ctx = draft.values._ctx || {}, e = CF.entity(ctx.entityId);
+  const chips = (cat.tags || []).map((t) => '<button type="button" class="pick ' + (draft.tagId === t.id ? 'pick-on' : '') + '" aria-pressed="' + (draft.tagId === t.id) + '" onclick="setTag(\'' + t.id + '\')">' + esc(t.name) + '</button>').join('');
+  const tag = CF.tagOf(cat, draft.tagId);
+  const budget = ctx.tagBudget != null ? '<div class="bcard"><div><small>Budget · ' + esc(e ? e.name : '') + (tag ? ' · ' + esc(tag.name) : '') + '</small>' +
+    '<b class="num">' + CF.money(ctx.tagBudget) + '</b> <span>' + CF.basisLabel(ctx.basis) + '</span></div></div>' : '';
+  return (chips ? '<label class="lbl">Tag <span class="req">*</span></label><div class="tagpick">' + chips + '</div>' : '') + budget;
+}
+
+function formView() {
+  const cat = CF.category(draft.categoryId);
+  const editing = draft.editId && CF.getClaim(draft.editId);
+  const subs = (cat.subcategories.length ? '<div class="ff"><label class="lbl" for="sub">Type <span class="req">*</span></label><select class="inp" id="sub" onchange="draft.subcategoryId=this.value">' +
+    cat.subcategories.map((s) => '<option value="' + s.id + '"' + (s.id === draft.subcategoryId ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '</select></div>' : '') +
+    ((cat.tags || []).length || draft.values._ctx.tagBudget != null ? '<div class="ff" id="tagbox">' + tagBox(cat) + '</div>' : '');
+  return '<div class="bar">' + BACK(editing ? 'detail' : 'pick') + CF.catIcon(cat, 34) + '<div style="font-weight:600;font-size:17px">' + (editing ? 'Edit ' + editing.id : esc(cat.name)) + '</div></div>' +
+    '<div class="scroll" style="padding:20px">' +
+    (editing && editing.revisionNote ? '<div class="note note-warn" style="margin-bottom:16px"><b>Requested change:</b> ' + esc(editing.revisionNote) + '</div>' : '') +
+    subs + '<div id="dyn"></div>' +
+    '<div class="route" id="route" aria-live="polite"></div>' +
+    '<div id="gerr" class="ferr" style="margin-bottom:8px"></div>' +
+    '</div><div class="foot">' + (editing
+      ? '<button class="btn btn-primary btn-block" onclick="submitDraft()">Resubmit for approval</button>'
+      : '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn btn-ghost btn-sm" onclick="addAnotherBill()">＋ Add another bill</button><button class="btn btn-primary btn-sm" onclick="submitDraft()">Submit ' + (batchDraft ? batchDraft.entries.length : 1) + ' bill' + (batchDraft && batchDraft.entries.length !== 1 ? 's' : '') + '</button></div><button class="link" style="display:block;margin:10px auto 0" onclick="saveDraftAndExit()">Save as draft</button>') + '</div>';
+}
+
+function mountDraft() {
+  const cat = CF.category(draft.categoryId);
+  formApi = CF.form.mount(document.getElementById('dyn'), cat.fields, draft.values, { onChange: (c) => updateRoute(c) });
+  updateRoute();
+}
+function updateRoute(c) {
+  const cat = CF.category(draft.categoryId);
+  c = c || CF.form.compute(cat.fields, draft.values).c;
+  const steps = CF.previewRoute({ employeeId: me().id, categoryId: draft.categoryId }, c);
+  const el = document.getElementById('route');
+  if (el) el.innerHTML = '<div style="font-weight:600;font-size:13px;color:#4C1D95">Approval route</div><ol>' +
+    steps.map((s) => '<li><b>' + esc(s.who) + '</b> <span class="sub">— ' + esc(s.label) + '</span></li>').join('') + '<li><span class="sub">Posted to Tigg</span></li></ol>';
+  persistDraft();
+}
+
+function submitDraft() {
+  if (!draft.editId && batchDraft) {
+    for (let i = 0; i < batchDraft.entries.length; i++) {
+      const item = batchDraft.entries[i], catCheck = CF.category(item.categoryId);
+      const result = CF.form.validate(catCheck.fields, item.values, catCheck);
+      if (!result.ok) {
+        draft = item;
+        paint();
+        formApi.showErrors(result.err);
+        document.getElementById('gerr').textContent = 'Please fix the highlighted fields in Bill ' + (i + 1) + ' (' + catCheck.name + ').';
+        return;
+      }
+    }
+    let claims;
+    try { claims = CF.submitBatch(batchDraft.entries, me().id); }
+    catch (e) { document.getElementById('gerr').textContent = e.message; return; }
+    localStorage.removeItem(draftKey());
+    CF.toast(claims.length + ' bill' + (claims.length === 1 ? '' : 's') + ' submitted for approval');
+    batchDraft = null; draft = null; go('detail', claims[0].id);
+    return;
+  }
+  const cat = CF.category(draft.categoryId);
+  const r = CF.form.validate(cat.fields, draft.values, cat);
+  if (!r.ok) { formApi.showErrors(r.err); document.getElementById('gerr').textContent = 'Please fix the highlighted fields.'; return; }
+  if (draft.editId) {
+    const id = draft.editId;
+    try { CF.resubmit(id, draft.values, draft.tagId); }
+    catch (e) { document.getElementById('gerr').textContent = e.message; return; }
+    CF.toast('Resubmitted for approval');
+    draft = null; go('detail', id);
+  } else {
+    let c;
+    try { c = CF.submit({ employeeId: me().id, categoryId: draft.categoryId, subcategoryId: draft.subcategoryId, tagId: draft.tagId, values: draft.values }); }
+    catch (e) { document.getElementById('gerr').textContent = e.message; return; }
+    CF.toast(c.id + ' sent to ' + ((CF.user(c.steps[0].approverId) || {}).name || 'approver'));
+    draft = null; go('detail', c.id);
+  }
+}
+
+function addAnotherBill() {
+  const cat = CF.category(draft.categoryId), result = CF.form.validate(cat.fields, draft.values, cat);
+  if (!result.ok) { formApi.showErrors(result.err); document.getElementById('gerr').textContent = 'Complete this bill before adding another.'; return; }
+  persistDraft();
+  go('pick');
+}
+function startNewSubmission() {
+  if (localStorage.getItem(draftKey()) && !confirm('Start a new submission and discard the saved draft?')) return;
+  localStorage.removeItem(draftKey());
+  batchDraft = { employeeId: me().id, entries: [] };
+  draft = null;
+  go('pick');
+}
+function removeDraftBill(index) {
+  if (!batchDraft) return;
+  batchDraft.entries.splice(index, 1);
+  if (!batchDraft.entries.length) {
+    localStorage.removeItem(draftKey()); batchDraft = null; draft = null; go('home'); return;
+  }
+  draft = batchDraft.entries[Math.max(0, Math.min(index, batchDraft.entries.length - 1))];
+  persistDraft();
+  paint();
+}
+function saveDraftAndExit() {
+  persistDraft();
+  draft = null;
+  CF.toast('Submission saved as a draft on this device');
+  go('home');
+}
+
+function detailView() {
+  const c = CF.getClaim(currentId);
+  if (!c) { screen = 'home'; return homeView(me()); }
+  const cat = CF.category(c.categoryId);
+  const sub = cat && cat.subcategories.find((s) => s.id === c.subcategoryId);
+  return '<div class="bar">' + BACK('home') + '<div style="font-weight:600;font-size:17px">Claim details</div></div>' +
+    '<div class="scroll" style="padding:20px;display:flex;flex-direction:column;gap:14px">' +
+    '<div class="card" style="padding:18px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div style="min-width:0"><div style="font-weight:600;font-size:17px">' + esc(c.title) + '</div><div class="sub">' + c.id + ' · ' + esc(c.categoryName) + (sub ? ' · ' + esc(sub.name) : '') + (c.billCount > 1 ? ' · Bill ' + c.billNumber + ' of ' + c.billCount : '') + (c.submissionId ? ' · ' + esc(c.submissionId) : '') + '</div>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' + entChip(c.entityId) + (c.tagName ? '<span class="tag-chip">' + esc(c.tagName) + '</span>' : '') + '</div></div>' + CF.statusChip(c) + '</div>' +
+      '<div class="num" style="font-size:28px;font-weight:700;margin-top:10px">' + CF.money(c.amount) + '</div>' +
+      (c.approvedAmount !== c.amount ? '<div class="sub">Approved: <b class="num" style="color:#065F46">' + CF.money(c.approvedAmount) + '</b></div>' : '') +
+      (c.flags.alerts.length ? '<div style="margin-top:8px">' + CF.flagChips(c) + '</div>' : '') + '</div>' +
+    (c.status === 'revision' ? '<div class="note note-warn"><b>Changes requested by ' + esc((CF.user(c.revisionBy) || {}).name || '') + '</b><div>' + esc(c.revisionNote) + '</div>' +
+      (CF.config.categories.some((x) => x.id === c.categoryId && x.active) ? '<button class="btn btn-warn btn-block" style="margin-top:10px;min-height:44px" onclick="startDraft(\'' + c.categoryId + '\', \'' + c.id + '\')">Edit &amp; resubmit</button>' : '') + '</div>' : '') +
+    (c.status === 'rejected' ? '<div class="note note-bad"><b>Rejected.</b> ' + esc((c.steps.find((s) => s.status === 'rejected') || {}).comment || '') + '</div>' : '') +
+    (CF.isPaid(c) ? '<div class="note" style="background:#D1FAE5;color:#065F46"><b>Paid ' + CF.money(c.payment.amount) + '</b> on ' + CF.fmtDate(c.payment.date) + '<br>' + esc(c.payment.method) + (c.payment.ref ? ' · Ref ' + esc(c.payment.ref) : '') + '</div>'
+      : c.tigg ? '<div class="note note-info"><b>Approved — payment pending</b> · ' + esc(c.tigg.ref) + '<br>Finance will pay ' + CF.money(c.approvedAmount) + ' soon.</div>' : '') +
+    '<div class="card" style="padding:18px"><div style="font-weight:600;margin-bottom:14px">Approval status</div>' + CF.timeline(c) + '</div>' +
+    '<div class="card" style="padding:4px 16px">' + CF.form.summary(c.fields, c.values, c) + '</div>' +
+    '<details class="card" style="padding:12px 16px"><summary style="font-weight:600;cursor:pointer">History</summary>' + CF.historyHtml(c) + '</details>' +
+    '</div>';
+}
+
+// called when another tab changes data; don't wipe a form the user is typing in
+window.render = function () { if (screen !== 'form') paint(); };
+paint();
+</script>
+</body>
+</html>
